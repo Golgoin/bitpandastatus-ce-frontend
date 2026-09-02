@@ -65,6 +65,7 @@ Configured in `lib/api.ts`:
    - `STATUS_API_BASE_URL`
    - optional `STATUS_API_SETTINGS_URL`
    - optional `STATUS_API_UPDATES_URL`
+   - optional `STATUS_API_UPDATES_LIMIT` (defaults to `1000`)
    - network data is embedded per asset in `/api/settings`
 2. Bitpanda new-assets endpoint:
    - `BITPANDA_NEW_ASSETS_URL`
@@ -84,6 +85,7 @@ BITPANDA_NEW_ASSETS_URL=https://api.bitpanda.com/v1/prices/assets/new
 # Optional: Override specific API endpoints
 # STATUS_API_SETTINGS_URL=https://bitpandastatus.info/api/settings
 # STATUS_API_UPDATES_URL=https://bitpandastatus.info/api/updates
+# STATUS_API_UPDATES_LIMIT=1000
 
 # Analytics (Plausible)
 NEXT_PUBLIC_PLAUSIBLE_ENABLED=false

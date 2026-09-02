@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AssetSetting } from '../lib/api';
-import type { SearchParamsRecord, StatusPageData, UpdateLogWithPin } from '../lib/contracts';
+import { decodeAssetSettings } from '../lib/asset-transport';
+import type { SearchParamsRecord, StatusPageData, StatusPageTransport, UpdateLogWithPin } from '../lib/contracts';
 import { getSearchParamString } from '../lib/url';
 import { matchesAssetUpdate } from '../lib/updates';
 import SearchAndFilters from '../components/status/SearchAndFilters';
@@ -15,16 +16,25 @@ import { useStatusData } from '../features/status/hooks/useStatusData';
 const ASSET_NOT_FOUND_COOKIE = 'bp_asset_not_found';
 
 interface BitpandaStatusClientProps {
-  data: StatusPageData | null;
+  data: StatusPageTransport | null;
   searchParams: SearchParamsRecord;
   assetNotFoundSymbol?: string | null;
 }
 
 export default function BitpandaStatusClient({
-  data,
+  data: transportedData,
   searchParams,
   assetNotFoundSymbol,
 }: BitpandaStatusClientProps) {
+  const data = useMemo<StatusPageData | null>(() => {
+    if (!transportedData) return null;
+
+    return {
+      settings: decodeAssetSettings(transportedData.settings),
+      updates: transportedData.updates,
+    };
+  }, [transportedData]);
+
   const [expandedUpdates, setExpandedUpdates] = useState<Set<number>>(new Set());
   const [visibleUpdatesCount, setVisibleUpdatesCount] = useState(200);
   const [expandedGroupAssets, setExpandedGroupAssets] = useState<Set<string>>(new Set());

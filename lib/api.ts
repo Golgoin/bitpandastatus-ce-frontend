@@ -340,9 +340,12 @@ export async function getAssetData() {
       ?? `${statusApiBaseUrl}/api/settings`;
     const statusApiUpdatesBaseUrl = process.env.STATUS_API_UPDATES_URL
       ?? `${statusApiBaseUrl}/api/updates`;
-    const statusApiUpdatesUrl = statusApiUpdatesBaseUrl.includes('?')
-      ? `${statusApiUpdatesBaseUrl}&limit=5000`
-      : `${statusApiUpdatesBaseUrl}?limit=5000`;
+    const configuredUpdatesLimit = Number.parseInt(process.env.STATUS_API_UPDATES_LIMIT ?? '', 10);
+    const updatesLimit = Number.isFinite(configuredUpdatesLimit) && configuredUpdatesLimit > 0
+      ? configuredUpdatesLimit
+      : 1000;
+    const statusApiUpdatesUrl = new URL(statusApiUpdatesBaseUrl);
+    statusApiUpdatesUrl.searchParams.set('limit', String(updatesLimit));
     const bitpandaNewAssetsUrl = process.env.BITPANDA_NEW_ASSETS_URL
       ?? 'https://api.bitpanda.com/v1/prices/assets/new';
 

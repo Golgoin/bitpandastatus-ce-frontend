@@ -34,10 +34,10 @@ Single-source contract for runtime boundaries, SSR/SEO guarantees, and validatio
 
 1. Server route (`app/page.tsx`) fetches `getAssetData()`.
 2. Server applies `applyUpdatePinning(...)`.
-3. Server passes `{ data, searchParams }` to `BitpandaStatusClient`.
-4. Client handles interaction/state only.
+3. Server compacts asset settings with `encodeAssetSettings(...)` and passes `{ data, searchParams }` to `BitpandaStatusClient`.
+4. Client expands the tuple transport once with `decodeAssetSettings(...)` and handles interaction/state only.
 
-Shared handoff types live in `lib/contracts.ts` (`StatusPageData`, `UpdateLogWithPin`, `SearchParamsRecord`).
+Shared handoff types live in `lib/contracts.ts` (`StatusPageTransport`, `StatusPageData`, `UpdateLogWithPin`, `SearchParamsRecord`). The compact tuple codec lives in `lib/asset-transport.ts`.
 
 ## Update Pinning Contract (Server)
 

@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import React, { Suspense } from 'react';
 import BitpandaStatusClient from './BitpandaStatusClient';
 import { getAssetData, type UpdateLog } from '../lib/api';
+import { encodeAssetSettings } from '../lib/asset-transport';
 import type { SearchParamsRecord, UpdateLogWithPin } from '../lib/contracts';
 import { getUpdateStatusToken, statusToText } from '../lib/status';
 import { getSearchParamString } from '../lib/url';
@@ -83,15 +84,17 @@ const applyUpdatePinning = (updates: UpdateLog[]): UpdateLogWithPin[] => {
     (a, b) => new Date(a.changed_at).getTime() - new Date(b.changed_at).getTime()
   );
 
-  const latestByComponent: Record<string, UpdateLog> = {};
+  const latestByIncidentKey: Record<string, UpdateLog> = {};
   const latestMaintenanceByKey: Record<string, UpdateLog> = {};
   const maintenanceStatuses = new Set(['scheduled', 'in_progress', 'in progress', 'completed', 'resolved']);
 
   for (const update of sortedAsc) {
-    latestByComponent[update.component_name] = update;
+    const maintenanceKey = getMaintenanceGroupKey(update);
+    // Statuspage incidents can be renamed while active. Group linked updates by
+    // their stable shortlink so an old name cannot remain pinned after resolve.
+    latestByIncidentKey[maintenanceKey] = update;
 
     const status = getUpdateStatusToken(update.new_status);
-    const maintenanceKey = getMaintenanceGroupKey(update);
     const hasLinkKey = maintenanceKey.startsWith('link:');
     const isMaintenanceStatus = maintenanceStatuses.has(status);
 
@@ -126,7 +129,7 @@ const applyUpdatePinning = (updates: UpdateLog[]): UpdateLogWithPin[] => {
     }
   });
 
-  Object.values(latestByComponent).forEach(update => {
+  Object.values(latestByIncidentKey).forEach(update => {
     const status = getUpdateStatusToken(update.new_status);
     if (status === 'investigating' || status === 'monitoring') {
       addPinned(update);
@@ -225,7 +228,7 @@ export default async function BitpandaStatusPage(props: {
 
   const transformed = data
     ? {
-      ...data,
+      settings: encodeAssetSettings(data.settings),
       updates: applyUpdatePinning(data.updates),
     }
     : null;
