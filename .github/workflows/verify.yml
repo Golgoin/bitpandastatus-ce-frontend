@@ -5,22 +5,43 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
-
+    defaults:
+      run:
+        working-directory: frontend
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --include=dev
+      - run: npm run verify
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Verify
-        run: npm run verify
+  backend:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        runtime: [api, workers]
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - if: matrix.runtime == 'api'
+        run: |
+          python -m pip install --only-binary=:all: --require-hashes -r requirements-api.lock
+      - if: matrix.runtime == 'workers'
+        run: python -m pip install -r requirements.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pip check
+      - run: PYTHONPATH=src python -m pytest -q

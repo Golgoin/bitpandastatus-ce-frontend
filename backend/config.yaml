@@ -1,0 +1,32 @@
+fetchers:
+  settings: true
+  staking: true
+  margin: true
+  fusion_api: true
+  broker_assets: true
+  networks: true
+  ohlc_history: true
+  statuspage_reconciliation: true
+intervals:
+  settings: 130
+  staking: 300
+  margin: 60
+  fusion: 320
+  broker_assets: 600
+  networks: 600
+  ohlc_history: 86400
+  statuspage_reconciliation: 300
+notifications:
+  enabled: true
+scheduler:
+  max_instances: 1
+  coalesce: true
+  misfire_grace_time: 60
+fetcher_network:
+  timeout_total: 20
+  timeout_connect: 5
+  timeout_sock_read: 15
+  max_attempts: 2
+  backoff_seconds: 1.0
+  error_alert_cooldown_seconds: 900
+  recovery_alerts_enabled: true
