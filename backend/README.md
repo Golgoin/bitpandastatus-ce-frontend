@@ -51,15 +51,20 @@ The generic setup/run examples below are not an instruction to replace the curre
 
 ## Setup
 
-1. Create and activate a virtual environment.
+From `backend/`, use disposable local configuration and a development database. The commands in this guide are relative to that directory.
+
+1. Create and activate a virtual environment (use separate ones for API and workers).
    ```bash
    python3 -m venv venv
    source venv/bin/activate
    ```
 
-2. Install dependencies.
+2. Install dependencies for the selected runtime.
    ```bash
-   pip install -r requirements.txt
+   # Workers only:
+   python -m pip install -r requirements.txt
+   # OR, in the separate API environment (CPython 3.12, Linux x86-64):
+   # python -m pip install --only-binary=:all: --require-hashes -r requirements-api.lock
    ```
 
 3. Create your environment file.
@@ -68,7 +73,7 @@ The generic setup/run examples below are not an instruction to replace the curre
    ```
 
 4. Fill `.env` with real values.
-   - The app auto-loads `.env` from the repository root.
+   - The app auto-loads `.env` from `backend/`.
    - You can still export manually if you prefer:
    ```bash
    set -a
@@ -80,7 +85,7 @@ The generic setup/run examples below are not an instruction to replace the curre
 
 ## Run
 
-> Important: modules inside `src/` currently use direct imports like `from db import ...`, so run with `PYTHONPATH=src` (or run from inside `src/`).
+> Important: modules inside `src/` currently use direct imports like `from db import ...`, so run with `PYTHONPATH=src` from `backend/`.
 
 Run API, fetcher, and notifier in separate terminals:
 
@@ -193,8 +198,8 @@ Written to `logs/`:
 
 ## Contributing
 
-Please see [CONTRIBUTING.md](CONTRIBUTING.md). PRs require approval from **@Golgoin**.
+Please see [CONTRIBUTING.md](../CONTRIBUTING.md). PRs require approval from **@Golgoin**.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](../LICENSE).

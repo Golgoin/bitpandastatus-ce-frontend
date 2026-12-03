@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Report a bug in the status dashboard
+about: Report a frontend or backend problem
 title: "[Bug] "
 labels: bug
 assignees: ""
@@ -24,7 +24,8 @@ If applicable, add screenshots to help explain your problem.
 
 ## Environment
 - OS:
-- Browser:
+- Component (frontend/API/fetcher/notifier):
+- Browser or Python version:
 - Node version:
 - Commit/branch:
 

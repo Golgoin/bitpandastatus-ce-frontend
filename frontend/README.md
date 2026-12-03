@@ -115,6 +115,7 @@ Runtime config in `next.config.ts`:
 - `next/image` allowed remote host: `cdn.bitpanda.com` (network logos)
 
 ## Local Development
+Run the commands below from `frontend/` (Node 24).
 ```bash
 npm install
 npm run dev
@@ -153,7 +154,7 @@ This project is designed to be easily forkable. To get started:
 This repository keeps a single guardrail contract doc for route-level SSR/SEO behavior:
 - `docs/architecture-guardrails.md`
 
-CI (`.github/workflows/verify.yml`) runs lint + build on pushes and pull requests.
+CI (`../.github/workflows/verify.yml`) runs lint + build on pushes and pull requests.
 
 ## Deployment (Quick)
 ```bash
@@ -185,7 +186,7 @@ Receipts and original build/dependency backups are retained privately. The rollb
 - `public/` — static assets
 
 ## Contributing
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## License
-[MIT](LICENSE)
+[MIT](../LICENSE)

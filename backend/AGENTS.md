@@ -40,11 +40,11 @@ Persistence is PostgreSQL via `src/db.py`.
 
 1. **Import style requires PYTHONPATH or src working dir**  
    Source files import siblings as `from db import ...` / `from config import ...`.
-   - From repo root, use: `PYTHONPATH=src ...`
+   - From `backend/`, use: `PYTHONPATH=src ...`
    - Or run commands from inside `src/`
 
 2. **`.env` is auto-loaded by `src/config.py`**  
-   The loader reads repository-root `.env` via `load_dotenv()`. Manual export via shell/process manager is still supported.
+   The loader reads `backend/.env` via `load_dotenv()`. Manual export via shell/process manager is still supported.
 
 3. **No formal migration system**  
    `Database.create_tables()` runs on startup and includes schema adjustments inline.
