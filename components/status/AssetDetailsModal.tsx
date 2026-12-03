@@ -104,6 +104,18 @@ const formatNetworkSettingValue = (key: keyof AssetNetwork, value: AssetNetwork[
   return String(value);
 };
 
+const formatWithdrawalCap = (value: string | null) => {
+  if (value === null) {
+    return (
+      <span title="Not configured">
+        <span aria-hidden="true">—</span>
+        <span className="sr-only">Not configured</span>
+      </span>
+    );
+  }
+  return value === '0' ? 'No limit' : value;
+};
+
 export default function AssetDetailsModal({
   asset,
   updates,
@@ -348,7 +360,9 @@ export default function AssetDetailsModal({
                       <th className="p-0.5 text-right">Dep fee</th>
                       <th className="p-0.5 text-right">Free dep.</th>
                       <th className="p-0.5 text-right">Min wdr.</th>
-                      <th className="p-0.5 pr-2 text-right">Wdr fee</th>
+                      <th className="p-0.5 text-right">Wdr fee</th>
+                      <th className="p-0.5 text-right whitespace-nowrap" title={`Maximum per withdrawal (${asset.symbol})`} aria-label={`Maximum per withdrawal (${asset.symbol})`}>Max wdr.</th>
+                      <th className="p-0.5 pr-2 text-right whitespace-nowrap" title={`Maximum withdrawal over 24 hours (${asset.symbol})`} aria-label={`Maximum withdrawal over 24 hours (${asset.symbol})`}>24h max</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-roadmap-border/50">
@@ -366,6 +380,9 @@ export default function AssetDetailsModal({
                               />
                             ) : null}
                             <span className="truncate">{network.name}</span>
+                            {network.is_default ? (
+                              <span className="shrink-0 rounded bg-deep-evergreen px-1.5 py-0.5 text-xs text-grass-stain-green">Default</span>
+                            ) : null}
                           </div>
                         </td>
                         <td className="p-0.5 text-center">{formatNetworkSettingValue('is_deposit_allowed', network.is_deposit_allowed)}</td>
@@ -374,7 +391,9 @@ export default function AssetDetailsModal({
                         <td className="p-0.5 text-right text-white tabular-nums">{formatNetworkSettingValue('wallet_deposit_fee', network.wallet_deposit_fee)}</td>
                         <td className="p-0.5 text-right text-white tabular-nums">{formatNetworkSettingValue('free_deposit_min_threshold', network.free_deposit_min_threshold)}</td>
                         <td className="p-0.5 text-right text-white tabular-nums">{formatNetworkSettingValue('minimum_withdrawal_amount', network.minimum_withdrawal_amount)}</td>
-                        <td className="px-0.5 pr-2 py-0.5 text-right text-white tabular-nums">{formatNetworkSettingValue('wallet_withdrawal_fee', network.wallet_withdrawal_fee)}</td>
+                        <td className="p-0.5 text-right text-white tabular-nums">{formatNetworkSettingValue('wallet_withdrawal_fee', network.wallet_withdrawal_fee)}</td>
+                        <td className="p-0.5 text-right text-white tabular-nums whitespace-nowrap">{formatWithdrawalCap(network.max_withdrawal_amount)}</td>
+                        <td className="px-0.5 pr-2 py-0.5 text-right text-white tabular-nums whitespace-nowrap">{formatWithdrawalCap(network.max_withdrawal_amount_24h)}</td>
                       </tr>
                     ))}
                   </tbody>

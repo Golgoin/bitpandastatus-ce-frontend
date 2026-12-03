@@ -8,11 +8,14 @@ export interface AssetNetwork {
   is_deposit_allowed: boolean;
   is_withdraw_allowed: boolean;
   is_operational: boolean;
+  is_default: boolean;
   free_deposit_min_threshold: string | null;
   minimum_deposit_amount: string | null;
   wallet_deposit_fee: string | null;
   minimum_withdrawal_amount: string | null;
   wallet_withdrawal_fee: string | null;
+  max_withdrawal_amount: string | null;
+  max_withdrawal_amount_24h: string | null;
 }
 
 export interface AssetSetting {
@@ -97,11 +100,14 @@ interface RawAssetNetwork {
   is_deposit_allowed?: boolean | null;
   is_withdraw_allowed?: boolean | null;
   is_operational?: boolean | null;
+  is_default?: boolean | null;
   free_deposit_min_threshold?: string | number | null;
   minimum_deposit_amount?: string | number | null;
   wallet_deposit_fee?: string | number | null;
   minimum_withdrawal_amount?: string | number | null;
   wallet_withdrawal_fee?: string | number | null;
+  max_withdrawal_amount?: string | number | null;
+  max_withdrawal_amount_24h?: string | number | null;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => (
@@ -306,11 +312,14 @@ const normalizeAssetNetworks = (rawNetworks: unknown): AssetNetwork[] => {
       is_deposit_allowed: network.is_deposit_allowed ?? false,
       is_withdraw_allowed: network.is_withdraw_allowed ?? false,
       is_operational: network.is_operational ?? false,
+      is_default: network.is_default === true,
       free_deposit_min_threshold: normalizeOptionalString(network.free_deposit_min_threshold),
       minimum_deposit_amount: normalizeOptionalString(network.minimum_deposit_amount),
       wallet_deposit_fee: normalizeOptionalString(network.wallet_deposit_fee),
       minimum_withdrawal_amount: normalizeOptionalString(network.minimum_withdrawal_amount),
-      wallet_withdrawal_fee: normalizeOptionalString(network.wallet_withdrawal_fee)
+      wallet_withdrawal_fee: normalizeOptionalString(network.wallet_withdrawal_fee),
+      max_withdrawal_amount: normalizeOptionalString(network.max_withdrawal_amount),
+      max_withdrawal_amount_24h: normalizeOptionalString(network.max_withdrawal_amount_24h)
     }));
 };
 

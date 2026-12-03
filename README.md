@@ -6,6 +6,12 @@ Community-maintained status dashboard for Bitpanda assets and components.
 
 **Live Site:** https://bitpandastatus.info
 
+## 2026-11-05 security patch
+
+Current framework: **Next.js 16.4.5**, with matching ESLint config. React, Sharp and existing overrides are unchanged. Private final-path build, lint, types, browser search/modal/alias-query checks and live routes passed; font binaries are identical. Production-only audit has no findings.
+
+Private trials used frozen read-only status responses and blocked provider/analytics effects. Only this frontend was restarted; application code, API backend, environment, nginx and public origins are unchanged. Receipts and previous artifacts are retained privately. Do not rerun completed helpers.
+
 ## What It Does
 - Shows grouped asset status tables (buy/sell/withdraw/deposit).
 - Displays capability flags (stakeable %, fusion, limit order, margin).
@@ -66,7 +72,7 @@ Configured in `lib/api.ts`:
    - optional `STATUS_API_SETTINGS_URL`
    - optional `STATUS_API_UPDATES_URL`
    - optional `STATUS_API_UPDATES_LIMIT` (defaults to `1000`)
-   - network data is embedded per asset in `/api/settings`
+   - network data is embedded per asset in `/api/settings`; the asset details show the default network and withdrawal caps per transaction and over 24 hours. Zero caps are shown as “No limit”; missing caps are not configured.
 2. Bitpanda new-assets endpoint:
    - `BITPANDA_NEW_ASSETS_URL`
 
@@ -157,6 +163,18 @@ npm run start
 ```
 
 Use a reverse proxy (Nginx/Caddy) for TLS and public domain routing.
+
+### Current VPS listener
+
+`bitpandastatus.service` runs `npm start -- --hostname 127.0.0.1` with a pinned Node runtime and listens only on `127.0.0.1:3002`. Nginx uses the explicit upstream `http://127.0.0.1:3002` for the frontend; the existing `/api/` routes still use the separate backend on port 8001. Public URLs remain unchanged. Preserve the localhost binding when editing the unit or deploying. Changing only startup flags needs `systemctl daemon-reload` and a restart of `bitpandastatus.service`; no rebuild is necessary. A manual equivalent is `npm start -- --hostname 127.0.0.1`, not a second concurrent copy.
+
+### 2026-10-22 security update
+
+The VPS now runs Next.js **16.4.2**, React / React DOM **19.3.1** and Sharp **0.35.5**, with patched PostCSS/source-map/Nano ID overrides. Keep the reviewed lockfile and the patched Node runtime at `/opt/nodejs/v24.22.1`; do not run `npm audit fix --force`. No page/API implementation, nginx routing, public origin or environment file was changed.
+
+Prepare/test dependency changes away from the live dependency/build trees, at the final application path (this rollout used a private mount namespace). Then stop only this frontend, switch the tested artifacts and restart it, preserving the loopback binding. Never run an install or overwrite the active `.next` tree while the service is serving requests. The reviewed graph was installed with lifecycle scripts disabled; native Sharp and normal builds were tested explicitly.
+
+Receipts and original build/dependency backups are retained privately. The rollback helper restores vulnerable versions and is for emergencies only. Production-only npm audit is clean; separate existing ESLint/build-tool advisories remain in the full development graph.
 
 ## Project Structure
 - `app/` — App Router route files (`/`, `/[symbol]`) + client shell + robots + sitemap

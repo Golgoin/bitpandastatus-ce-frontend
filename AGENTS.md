@@ -10,9 +10,9 @@ It shows:
 - recent component updates with server-side pinning for active incidents
 
 # Tech Stack
-- **Framework**: Next.js `16.1.6` (App Router)
+- **Framework**: Next.js `16.4.5` (App Router)
 - **Language**: TypeScript
-- **UI**: React `19.2.4`
+- **UI**: React `19.3.1`
 - **Styling**: Tailwind CSS v4
 - **Icons**: FontAwesome (`@fortawesome/react-fontawesome`)
 - **Build/runtime checks**: ESLint + production build
