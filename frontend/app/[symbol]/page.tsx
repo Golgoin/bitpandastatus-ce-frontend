@@ -39,8 +39,8 @@ export default async function SymbolAliasPage(props: SymbolAliasPageProps) {
 
   const data = await getAssetData();
 
-  // Avoid false negatives when upstream APIs are temporarily unavailable.
-  if (data?.settings?.length) {
+  // A stale or missing catalog cannot rule out newly listed symbols.
+  if (data && !data.isStale && data.settings.length) {
     const symbolExists = data.settings.some(
       asset => asset.symbol.trim().toLowerCase() === normalizedSymbol
     );

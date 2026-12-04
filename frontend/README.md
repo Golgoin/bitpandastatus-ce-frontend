@@ -67,8 +67,9 @@ Configured in `lib/api.ts`:
    - optional `STATUS_API_UPDATES_URL`
    - optional `STATUS_API_UPDATES_LIMIT` (defaults to `1000`)
    - network data is embedded per asset in `/api/settings`; the asset details show the default network and withdrawal caps per transaction and over 24 hours. Zero caps are shown as “No limit”; missing caps are not configured.
-2. Bitpanda new-assets endpoint:
-   - `BITPANDA_NEW_ASSETS_URL`
+2. Optional Bitpanda new-assets endpoint (`BITPANDA_NEW_ASSETS_URL`). If it fails or times out, the dashboard still shows assets and updates, without “New” badges.
+
+The server keeps one normalized snapshot per process for 60 seconds and shares a refresh across concurrent requests. If a core feed fails, the page labels the last good snapshot as stale until it recovers or the snapshot reaches 15 minutes of age. Without a usable snapshot, the page shows a load error. After a failed refresh, the server waits at least 10 seconds before trying again.
 
 Defaults:
 - `STATUS_API_BASE_URL=https://bitpandastatus.info`
@@ -133,7 +134,8 @@ This project is designed to be easily forkable. To get started:
 - `npm run lint` — run ESLint
 - `npm run build` — create a production build
 - `npm run start` — run production server (`:3002`)
-- `npm run verify` — run lint + build (Recommended check before pushing/deploying)
+- `npm test` — run the data-loading fixture tests
+- `npm run verify` — run lint, tests, and build (recommended before pushing/deploying)
 
 ## Project Conventions (Important)
 - Keep `/` dynamic SSR (`force-dynamic`) and `generateMetadata()` on the server route (`app/page.tsx`).
@@ -148,7 +150,7 @@ This project is designed to be easily forkable. To get started:
 This repository keeps a single guardrail contract doc for route-level SSR/SEO behavior:
 - `docs/architecture-guardrails.md`
 
-[CI](../.github/workflows/verify.yml) runs lint and a production build on pull requests and pushes to `main`.
+[CI](../.github/workflows/verify.yml) runs lint, fixture tests, and a production build on pull requests and pushes to `main`.
 
 ## Deployment
 
