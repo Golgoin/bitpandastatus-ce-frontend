@@ -27,19 +27,18 @@ class FakeDatabase:
         return cls.recent_updates
 
     @classmethod
-    def register_webhook_event(cls, event_key):
+    def record_statuspage_event(cls, event_key, update, *, notification_source):
         if event_key in cls.registered_events:
             return False
         cls.registered_events.append(event_key)
+        cls.stored_updates.append(update)
+        if notification_source is not None:
+            cls.notifications.append(notification_source)
         return True
 
     @classmethod
     def store_updates_batch(cls, updates):
         cls.stored_updates.extend(updates)
-
-    @classmethod
-    def enqueue_notification(cls, component_name, new_status, description, source):
-        cls.notifications.append((component_name, new_status, description, source))
 
     @classmethod
     def update_fetcher_status(cls, fetcher_name):

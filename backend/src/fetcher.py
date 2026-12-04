@@ -530,9 +530,6 @@ class BitpandaFetcher:
                 if update_id
                 else f"incident:{incident.get('id')}:{updated_at_raw}"
             )
-            if not Database.register_webhook_event(event_key):
-                continue
-
             description = {
                 "body": body,
                 "shortlink": shortlink,
@@ -549,20 +546,18 @@ class BitpandaFetcher:
             }
             component_name = incident.get("name") or "Incident"
             new_status = {"status": status}
-            Database.store_updates_batch([{
-                "component_name": component_name,
-                "new_status": new_status,
-                "description": description,
-                "changed_at": updated_at,
-            }])
-
-            if config.notifications.enabled and age_seconds <= STATUSPAGE_NOTIFICATION_MAX_AGE_SECONDS:
-                Database.enqueue_notification(
-                    component_name,
-                    new_status,
-                    description,
-                    source="statuspage_reconciliation",
-                )
+            should_notify = config.notifications.enabled and age_seconds <= STATUSPAGE_NOTIFICATION_MAX_AGE_SECONDS
+            if not Database.record_statuspage_event(
+                event_key,
+                {
+                    "component_name": component_name,
+                    "new_status": new_status,
+                    "description": description,
+                    "changed_at": updated_at,
+                },
+                notification_source="statuspage_reconciliation" if should_notify else None,
+            ):
+                continue
 
             local_by_shortlink[shortlink] = {
                 "new_status": new_status,

@@ -444,9 +444,6 @@ async def handle_webhook(webhook_token: str, payload: dict, notification_source:
 
         event_key = _build_webhook_event_key(payload)
         logger.info(f"Received webhook event: {json.dumps(payload)}")
-        if not Database.register_webhook_event(event_key):
-            logger.info(f"Duplicate webhook ignored: {event_key}")
-            return {"status": "duplicate"}
 
         data = payload.copy()
         
@@ -493,12 +490,16 @@ async def handle_webhook(webhook_token: str, payload: dict, notification_source:
         if notification_source and notification_source.strip().lower() == "test":
             source = "test"
 
-        if source != "test":
-            Database.store_update(component_name, new_status, description)
-        else:
+        if not Database.record_statuspage_event(
+            event_key,
+            {"component_name": component_name, "new_status": new_status, "description": description},
+            notification_source=source,
+            store_update=source != "test",
+        ):
+            logger.info("Duplicate webhook ignored: %s", event_key)
+            return {"status": "duplicate"}
+        if source == "test":
             logger.info("Test webhook received; skipping component_updates write.")
-
-        Database.enqueue_notification(component_name, new_status, description, source=source)
         return {"status": "ok"}
     except HTTPException:
         raise
