@@ -77,6 +77,16 @@ Follow [CONTRIBUTING.md](../CONTRIBUTING.md) to run the mocked tests in both dep
 
 Deploy the API and workers independently and use a new versioned environment for dependency changes. Do not update a running service's environment in place. Keep the API bound to `127.0.0.1:8001` when serving it through the VPS reverse proxy.
 
+## Subscribe to official Bitpanda status webhooks
+
+For a self-hosted backend, register a webhook subscription manually. The API accepts incoming events but does not subscribe for you.
+
+1. Set `WEBHOOK_TOKEN` to a long random secret in the API environment, and set `STATUSPAGE_PAGE_ID` to the `page.id` from the [official Statuspage API](https://status.bitpanda.com/api/v2/status.json).
+2. Make `POST /api/webhook/{WEBHOOK_TOKEN}` reachable over HTTPS through your reverse proxy. Use your own backend host and substitute the actual token for `{WEBHOOK_TOKEN}`. Keep the full URL private: the path contains the secret.
+3. Open the [official Bitpanda status page](https://status.bitpanda.com/), select **Subscribe to Updates → Webhook**, enter your public HTTPS webhook URL and a contact email, then select **Subscribe To Notifications**.
+
+Without a subscription, [incident reconciliation](#statuspage-incident-reconciliation) can still catch missed incident status changes when enabled, but it does not pick up standalone component status changes.
+
 ## API
 
 - `GET /api/settings` → assets with active/positive settings and optional sparse `networks` entries. False/zero values are omitted except for explicit zero withdrawal caps.
