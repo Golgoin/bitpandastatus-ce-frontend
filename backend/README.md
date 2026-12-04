@@ -20,7 +20,7 @@ Backend services that monitor Bitpanda asset/status data, store changes in Postg
   - Broker assets discovery and authoritative buy/sell/deposit/withdraw status
   - crypto deposit/withdraw networks snapshot
 - Change detection and grouped update storage
-- Webhook ingestion with duplicate-event protection (`webhook_events` table)
+- Webhook ingestion with duplicate-event protection: the event key, status update, and notification outbox entry commit together when applicable
 - Optional Telegram notifications
 - Rotating logs for API, DB, fetcher, notifier, and Telegram bot
 
@@ -73,7 +73,7 @@ PYTHONPATH=src .venv/workers/bin/python src/notifier.py
 
 ## Validation and deployment
 
-Follow [CONTRIBUTING.md](../CONTRIBUTING.md) to run the mocked tests in both dependency environments. API startup can create or change tables: do not use a production DB to verify that a candidate starts. For live smoke checks, use existing read-only API endpoints; do not send real webhooks or notifications.
+Follow [CONTRIBUTING.md](../CONTRIBUTING.md) to run the tests in both dependency environments. The suite also checks Statuspage event rollback and retry against a disposable PostgreSQL database in CI. To run those tests locally, set `TEST_DATABASE_DSN` to a disposable database where the test user can create a schema, then run `PYTHONPATH=src python -m pytest -q tests/test_statuspage_event_transactions.py`. These tests skip when the DSN is unset. API startup can create or change tables: do not use a production DB to verify that a candidate starts. For live smoke checks, use existing read-only API endpoints; do not send real webhooks or notifications.
 
 Deploy the API and workers independently and use a new versioned environment for dependency changes. Do not update a running service's environment in place. Keep the API bound to `127.0.0.1:8001` when serving it through the VPS reverse proxy.
 

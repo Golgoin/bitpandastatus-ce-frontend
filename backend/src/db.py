@@ -978,6 +978,23 @@ class Database:
         return inserted
 
     @classmethod
+    def record_statuspage_event(
+        cls, event_key: str, update: dict, *, notification_source: str | None, store_update: bool = True,
+    ) -> bool:
+        """Commit a Statuspage event and its effects together; return False for a duplicate."""
+        with cls.transaction() as conn:
+            if not cls.register_webhook_event(event_key, conn=conn):
+                return False
+            if store_update:
+                cls.store_updates_batch([update], conn=conn)
+            if notification_source is not None:
+                cls.enqueue_notification(
+                    update["component_name"], update["new_status"], update["description"],
+                    source=notification_source, conn=conn,
+                )
+        return True
+
+    @classmethod
     @timed_db_operation("update_fetcher_status", "write")
     def update_fetcher_status(cls, fetcher_name, conn=None):
         sql = """
