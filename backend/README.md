@@ -1,10 +1,10 @@
 # Bitpanda Status Backend (Community Edition)
 
-Backend services that monitor Bitpanda asset/status data, store changes in PostgreSQL, expose a FastAPI API, and optionally send Telegram notifications.
+Backend services that monitor Bitpanda asset/status data, store changes in PostgreSQL, expose a FastAPI API, and optionally send Telegram notifications. See the [monorepo overview](../README.md) and [Next.js frontend](../frontend/README.md).
 
 ## What this project contains
 
-- **`src/fetcher.py`**: scheduled polling jobs for Bitpanda APIs and a Fusion WebSocket pulse
+- **`src/fetcher.py`**: scheduled HTTP polling for Bitpanda data, including Fusion active pairs, and Statuspage incident reconciliation
 - **`src/api.py`**: FastAPI endpoints + webhook ingestion with deduplication
 - **`src/db.py`**: PostgreSQL connection pool, table creation, and data access methods
 - **`src/telegram_bot.py`**: Telegram message formatting and delivery
@@ -26,7 +26,7 @@ Backend services that monitor Bitpanda asset/status data, store changes in Postg
 
 ## Requirements
 
-- Python **3.12+**
+- Python **3.12** (the API lock targets CPython 3.12 on Linux x86-64)
 - PostgreSQL **13+**
 - Optional (for notifications):
   - `STATUS_UPDATE_BOT_TOKEN`
@@ -37,68 +37,45 @@ Backend services that monitor Bitpanda asset/status data, store changes in Postg
   - `BITPANDA_API_KEY` (Broker/Public API key with the `Read` scope)
   - `FUSION_API_KEY` (Fusion key with the `Read` scope)
 
-## Production API security update — 2026-10-22
-
-The API now runs in a dedicated, versioned Python environment with **FastAPI 0.159.1 / Starlette 1.9.0 / Uvicorn 0.54.0 / Pydantic 2.14.1 / aiohttp 3.14.5**, alongside patched requests, urllib3, dotenv, YAML, multidict and database-client dependencies. The original fetcher/notifier processes and their existing shared `venv` were deliberately left untouched. No business/API/notification/schema implementation was edited, no valid webhook or test notification was sent, and no git commit was made.
-
-Use the reviewed `requirements-api.in` and full hash-pinned `requirements-api.lock` for the API. The legacy `requirements.txt` remains for the existing workers and is **not** the patched API lock. Install into a **new versioned environment** with `python -m pip install --only-binary=:all: --require-hashes -r requirements-api.lock`; do not pip-upgrade either live environment in place. The current lock records official PyPI binary wheels for this VPS's CPython 3.12/Linux x86-64 platform; the rollout used pip 26.2.2.
-
-Before switching the API unit, verify imports, `pip check`, advisory status, the 32 mocked tests and actual read-only API JSON compatibility in an isolated staging copy. Startup normally creates/checks tables; stage with those writes disabled and independently verified read-only DB connections. Historical candles are owned by VisionResources, not the Status API. Live checks should use settings/status/updates/networks/catalog reads, not real webhook ingestion or notification-outbox writes.
-
-Restart only `bitpanda-api.service`, preserving `127.0.0.1:8001`, working directory, PYTHONPATH and the existing private environment file. Production/public checks passed and the new API runtime had zero OSV matches at deployment. The previous unit, source snapshots, verified database dump and rollout receipts are retained privately. Original worker venv remains available for emergency API rollback, which reintroduces known vulnerable versions. Review worker dependency migration separately rather than assuming this API-only change patched them too.
-
-The generic setup/run examples below are not an instruction to replace the currently deployed API environment or rerun initial database setup.
-
 ## Setup
 
-From `backend/`, use disposable local configuration and a development database. The commands in this guide are relative to that directory.
+Run these commands from `backend/`. For local integration use a disposable PostgreSQL database; the mocked tests don't need a database or credentials.
 
-1. Create and activate a virtual environment (use separate ones for API and workers).
+1. Install the dependencies in separate environments:
+
    ```bash
-   python3 -m venv venv
-   source venv/bin/activate
+   # API: CPython 3.12 on Linux x86-64
+   python3.12 -m venv .venv/api
+   .venv/api/bin/python -m pip install --only-binary=:all: --require-hashes -r requirements-api.lock
+
+   # Fetcher and notifier
+   python3.12 -m venv .venv/workers
+   .venv/workers/bin/python -m pip install -r requirements.txt
    ```
 
-2. Install dependencies for the selected runtime.
-   ```bash
-   # Workers only:
-   python -m pip install -r requirements.txt
-   # OR, in the separate API environment (CPython 3.12, Linux x86-64):
-   # python -m pip install --only-binary=:all: --require-hashes -r requirements-api.lock
-   ```
-
-3. Create your environment file.
-   ```bash
-   cp .env.example .env
-   ```
-
-4. Fill `.env` with real values.
-   - The app auto-loads `.env` from `backend/`.
-   - You can still export manually if you prefer:
-   ```bash
-   set -a
-   source .env
-   set +a
-   ```
-
-5. Adjust `config.yaml` (enable/disable fetchers, intervals, notifications).
+2. Copy [`.env.example`](.env.example) to `.env` and set your development database connection. The app loads `backend/.env`; already-exported variables take precedence. Never copy production credentials into a development checkout.
+3. For local worker runs, set `notifications.enabled: false` in `config.yaml` and disable jobs that require credentials you haven't configured.
 
 ## Run
 
-> Important: modules inside `src/` currently use direct imports like `from db import ...`, so run with `PYTHONPATH=src` from `backend/`.
-
-Run API, fetcher, and notifier in separate terminals:
+Run each service separately from `backend/` with `PYTHONPATH=src` so sibling imports resolve. For frontend integration, the API can run on its own.
 
 ```bash
-# Terminal 1: API
-PYTHONPATH=src uvicorn api:app --host 127.0.0.1 --port 8001
+# API
+PYTHONPATH=src .venv/api/bin/python -m uvicorn api:app --host 127.0.0.1 --port 8001
 
-# Terminal 2: Fetcher
-PYTHONPATH=src python src/fetcher.py
+# Fetcher
+PYTHONPATH=src .venv/workers/bin/python src/fetcher.py
 
-# Terminal 3: Notifier (polls notification outbox every 60s by default)
-PYTHONPATH=src python src/notifier.py
+# Notifier (polls the outbox every 60s by default when enabled)
+PYTHONPATH=src .venv/workers/bin/python src/notifier.py
 ```
+
+## Validation and deployment
+
+Follow [CONTRIBUTING.md](../CONTRIBUTING.md) to run the mocked tests in both dependency environments. API startup can create or change tables: do not use a production DB to verify that a candidate starts. For live smoke checks, use existing read-only API endpoints; do not send real webhooks or notifications.
+
+Deploy the API and workers independently and use a new versioned environment for dependency changes. Do not update a running service's environment in place. Keep the API bound to `127.0.0.1:8001` when serving it through the VPS reverse proxy.
 
 ## API
 
@@ -161,7 +138,7 @@ Every `intervals.statuspage_reconciliation` seconds, the fetcher repairs missed 
 
 A confirmed HTTP `404` appends a **`removed`** status with the original incident ID/shortlink, the previous status, and the verification time. Historical updates remain unchanged. `removed` means the incident is no longer publicly available, **not** that Bitpanda confirmed a resolution. No public Telegram notification is queued for this inferred state. Timeouts, redirects, authorization errors, server errors, and malformed responses never mark incidents removed. Existing terminal records are not repeatedly probed.
 
-Validation: `PYTHONPATH=src ./venv/bin/python -m pytest -q tests/test_fetcher_statuspage.py` (mocked database and HTTP; no live notifications).
+Validation in the worker development environment: `PYTHONPATH=src python -m pytest -q tests/test_fetcher_statuspage.py` (mocked database and HTTP; no live notifications).
 
 ### Environment variables
 

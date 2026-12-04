@@ -1,16 +1,10 @@
 # Bitpanda Status — Community Edition
 
-Community-maintained status dashboard for Bitpanda assets and components.
+The Next.js dashboard for Bitpanda Status Community Edition. See the [monorepo overview](../README.md) and [Python backend](../backend/README.md).
 
 > This project is **not affiliated with Bitpanda**.
 
-**Live Site:** https://bitpandastatus.info
-
-## 2026-11-05 security patch
-
-Current framework: **Next.js 16.4.5**, with matching ESLint config. React, Sharp and existing overrides are unchanged. Private final-path build, lint, types, browser search/modal/alias-query checks and live routes passed; font binaries are identical. Production-only audit has no findings.
-
-Private trials used frozen read-only status responses and blocked provider/analytics effects. Only this frontend was restarted; application code, API backend, environment, nginx and public origins are unchanged. Receipts and previous artifacts are retained privately. Do not rerun completed helpers.
+**Live site:** [bitpandastatus.info](https://bitpandastatus.info)
 
 ## What It Does
 - Shows grouped asset status tables (buy/sell/withdraw/deposit).
@@ -24,10 +18,10 @@ Private trials used frozen read-only status responses and blocked provider/analy
 - Provides SSR metadata and JSON-LD for crawlability.
 
 ## Stack
-- Next.js 16 (App Router)
-- React 19 + TypeScript
-- Tailwind CSS v4
-- FontAwesome icons
+- Next.js (App Router), React, and TypeScript
+- Tailwind CSS and FontAwesome icons
+
+See [package.json](package.json) and [package-lock.json](package-lock.json) for dependency versions.
 
 ## Architecture (Current)
 ### Server Side
@@ -81,7 +75,7 @@ Defaults:
 - `BITPANDA_NEW_ASSETS_URL=https://api.bitpanda.com/v1/prices/assets/new`
 
 ## Configuration
-Copy `.env.example` to `.env.local`.
+Copy [`.env.example`](.env.example) to `.env.local`. The app uses the hosted status API by default. To use a [local backend](../backend/README.md#run), set `STATUS_API_BASE_URL=http://127.0.0.1:8001`.
 
 ```bash
 # API Endpoints
@@ -117,7 +111,7 @@ Runtime config in `next.config.ts`:
 ## Local Development
 Run the commands below from `frontend/` (Node 24).
 ```bash
-npm install
+npm ci --include=dev
 npm run dev
 ```
 
@@ -132,7 +126,7 @@ This project is designed to be easily forkable. To get started:
    - Update `NEXT_PUBLIC_BASE_URL` to your deployment URL.
    - Set `NEXT_PUBLIC_SITE_NAME` and social links to your own.
    - (Optional) Enable/Disable features like Plausible or the Donation popup.
-4. **Deploy**: The project is ready to be deployed on platforms like Vercel, Netlify, or a custom VPS.
+4. **Deploy**: Set the frontend build context to `frontend/`, not the repository root. Set up the [backend](../backend/README.md) separately if you want to run your own API.
 
 ## Scripts
 - `npm run dev` — start dev server (`:3002`)
@@ -154,28 +148,19 @@ This project is designed to be easily forkable. To get started:
 This repository keeps a single guardrail contract doc for route-level SSR/SEO behavior:
 - `docs/architecture-guardrails.md`
 
-CI (`../.github/workflows/verify.yml`) runs lint + build on pushes and pull requests.
+[CI](../.github/workflows/verify.yml) runs lint and a production build on pull requests and pushes to `main`.
 
-## Deployment (Quick)
+## Deployment
+
+For a self-hosted deployment behind a reverse proxy, build from `frontend/` with Node 24:
+
 ```bash
-npm install
+npm ci --include=dev
 npm run build
-npm run start
+npm start -- --hostname 127.0.0.1
 ```
 
-Use a reverse proxy (Nginx/Caddy) for TLS and public domain routing.
-
-### Current VPS listener
-
-`bitpandastatus.service` runs `npm start -- --hostname 127.0.0.1` with a pinned Node runtime and listens only on `127.0.0.1:3002`. Nginx uses the explicit upstream `http://127.0.0.1:3002` for the frontend; the existing `/api/` routes still use the separate backend on port 8001. Public URLs remain unchanged. Preserve the localhost binding when editing the unit or deploying. Changing only startup flags needs `systemctl daemon-reload` and a restart of `bitpandastatus.service`; no rebuild is necessary. A manual equivalent is `npm start -- --hostname 127.0.0.1`, not a second concurrent copy.
-
-### 2026-10-22 security update
-
-The VPS now runs Next.js **16.4.2**, React / React DOM **19.3.1** and Sharp **0.35.5**, with patched PostCSS/source-map/Nano ID overrides. Keep the reviewed lockfile and the patched Node runtime at `/opt/nodejs/v24.22.1`; do not run `npm audit fix --force`. No page/API implementation, nginx routing, public origin or environment file was changed.
-
-Prepare/test dependency changes away from the live dependency/build trees, at the final application path (this rollout used a private mount namespace). Then stop only this frontend, switch the tested artifacts and restart it, preserving the loopback binding. Never run an install or overwrite the active `.next` tree while the service is serving requests. The reviewed graph was installed with lifecycle scripts disabled; native Sharp and normal builds were tested explicitly.
-
-Receipts and original build/dependency backups are retained privately. The rollback helper restores vulnerable versions and is for emergencies only. Production-only npm audit is clean; separate existing ESLint/build-tool advisories remain in the full development graph.
+Use a reverse proxy for TLS and public routing. Preserve the frontend's loopback listener on port 3002 and route backend endpoints to the API's separate listener on port 8001. Prepare and verify builds in a new release directory; don't install dependencies or overwrite `.next` in a running release.
 
 ## Project Structure
 - `app/` — App Router route files (`/`, `/[symbol]`) + client shell + robots + sitemap
