@@ -5,7 +5,6 @@ fetchers:
   fusion_api: true
   broker_assets: true
   networks: true
-  ohlc_history: true
   statuspage_reconciliation: true
 intervals:
   settings: 130
@@ -14,7 +13,6 @@ intervals:
   fusion: 320
   broker_assets: 600
   networks: 600
-  ohlc_history: 86400
   statuspage_reconciliation: 300
 notifications:
   enabled: true

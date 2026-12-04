@@ -1,12 +1,11 @@
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from typing import Any, List, Optional
+from typing import List, Optional
 from pydantic import BaseModel
-from datetime import datetime, date, timezone
+from datetime import datetime
 from contextlib import asynccontextmanager
 from collections import deque
 from threading import Lock
-import asyncio
 import json
 import logging
 from logging.handlers import RotatingFileHandler
@@ -16,7 +15,6 @@ import hmac
 import time
 from decimal import Decimal, InvalidOperation
 
-import aiohttp
 
 from db import Database
 from utils import convert_to_readable_timestamp
@@ -107,7 +105,6 @@ class ApiLatencyTracker:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Database.initialize()
-    Database.ensure_pinned_ohlc_assets(PINNED_OHLC_ASSET_PIDS, quote=SUPPORTED_OHLC_QUOTE)
     try:
         yield
     finally:
@@ -153,141 +150,9 @@ async def measure_api_latency(request: Request, call_next):
 
 WEBHOOK_TOKEN = os.getenv("WEBHOOK_TOKEN")
 STATUSPAGE_PAGE_ID = os.getenv("STATUSPAGE_PAGE_ID")
-BITPANDA_OHLC_URL_TEMPLATE = "https://api.bitpanda.com/v3/ohlc/{pid}/{quote}/year"
-SUPPORTED_OHLC_QUOTE = "eur"
-OHLC_REFRESH_TTL_SECONDS = 6 * 60 * 60
-PINNED_OHLC_ASSET_PIDS = [
-    "1f051b7c-5980-6dda-9d3d-cf107d8d4bfb",  # VSN
-    "b86c034b-efe3-11eb-b56f-0691764446a7",  # BTC
-    "b86c113a-efe3-11eb-b56f-0691764446a7",  # ETH
-    "1f0f1320-ec88-67f4-a683-4d0158d3ebe9",  # SXR8
-    "b86c88d4-efe3-11eb-b56f-0691764446a7",  # XAU
-]
-
 def _internal_error(log_context: str) -> HTTPException:
     logger.exception(log_context)
     return HTTPException(status_code=500, detail="Internal server error")
-
-def _decimal_text(value: Any) -> str:
-    if value is None:
-        raise ValueError("Missing decimal value")
-
-    try:
-        decimal_value = Decimal(str(value))
-    except (InvalidOperation, ValueError) as exc:
-        raise ValueError(f"Invalid decimal value: {value}") from exc
-
-    if not decimal_value.is_finite() or decimal_value <= 0:
-        raise ValueError(f"Invalid non-positive decimal value: {value}")
-
-    return format(decimal_value, "f")
-
-
-def _parse_bitpanda_ohlc_candles(payload: dict) -> list[dict]:
-    candles = []
-    entries = payload.get("data") if isinstance(payload, dict) else None
-    if not isinstance(entries, list):
-        return candles
-
-    for entry in entries:
-        attributes = entry.get("attributes") if isinstance(entry, dict) else None
-        time_info = attributes.get("time") if isinstance(attributes, dict) else None
-        if not isinstance(time_info, dict):
-            continue
-
-        try:
-            unix = int(str(time_info.get("unix") or ""))
-            candle_time = datetime.fromtimestamp(unix, tz=timezone.utc)
-            candles.append({
-                "candle_date": candle_time.date(),
-                "candle_time": candle_time,
-                "open": _decimal_text(attributes.get("open")),
-                "high": _decimal_text(attributes.get("high")),
-                "low": _decimal_text(attributes.get("low")),
-                "close": _decimal_text(attributes.get("close")),
-                "source": "bitpanda",
-            })
-        except (OverflowError, TypeError, ValueError):
-            continue
-
-    return candles
-
-
-async def _fetch_bitpanda_ohlc(pid: str, quote: str) -> tuple[list[dict], str | None]:
-    url = BITPANDA_OHLC_URL_TEMPLATE.format(pid=pid, quote=quote)
-    timeout = aiohttp.ClientTimeout(total=20, connect=5, sock_read=15)
-
-    try:
-        async with aiohttp.ClientSession(timeout=timeout) as http_session:
-            async with http_session.get(url, headers={"accept": "application/json"}) as response:
-                if response.status < 200 or response.status >= 300:
-                    body = await response.text()
-                    return [], f"Bitpanda OHLC HTTP {response.status}: {body[:500]}"
-
-                payload = await response.json()
-    except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
-        return [], f"Bitpanda OHLC request failed: {type(exc).__name__}: {exc}"
-
-    candles = _parse_bitpanda_ohlc_candles(payload)
-    if not candles:
-        return [], "Bitpanda OHLC response contained no usable candles"
-
-    return candles, None
-
-
-def _format_ohlc_rows(rows) -> dict:
-    data = []
-    for row in rows or []:
-        candle_time = row.get("candle_time")
-        if isinstance(candle_time, datetime):
-            if candle_time.tzinfo is None:
-                candle_time = candle_time.replace(tzinfo=timezone.utc)
-            unix = int(candle_time.timestamp())
-            date_iso8601 = candle_time.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
-        else:
-            candle_date = row.get("candle_date")
-            if isinstance(candle_date, date):
-                fallback_time = datetime(candle_date.year, candle_date.month, candle_date.day, tzinfo=timezone.utc)
-                unix = int(fallback_time.timestamp())
-                date_iso8601 = fallback_time.isoformat().replace("+00:00", "Z")
-            else:
-                continue
-
-        data.append({
-            "type": "candle",
-            "attributes": {
-                "open": str(row.get("open")),
-                "high": str(row.get("high")),
-                "low": str(row.get("low")),
-                "close": str(row.get("close")),
-                "time": {
-                    "date_iso8601": date_iso8601,
-                    "unix": str(unix),
-                },
-            },
-        })
-
-    return {"data": data}
-
-
-def _should_refresh_ohlc(rows, tracking) -> bool:
-    if not rows:
-        return True
-
-    now = datetime.now(timezone.utc)
-    last_refreshed_at = tracking.get("last_refreshed_at") if tracking else None
-    if isinstance(last_refreshed_at, datetime):
-        if last_refreshed_at.tzinfo is None:
-            last_refreshed_at = last_refreshed_at.replace(tzinfo=timezone.utc)
-        if (now - last_refreshed_at).total_seconds() < OHLC_REFRESH_TTL_SECONDS:
-            return False
-
-    latest_date = rows[-1].get("candle_date")
-    if isinstance(latest_date, datetime):
-        latest_date = latest_date.date()
-
-    return isinstance(latest_date, date) and latest_date < now.date()
-
 
 def _build_webhook_event_key(payload: dict) -> str:
     if isinstance(payload.get("component_update"), dict):
@@ -410,46 +275,6 @@ async def get_internal_broker_catalog():
         return {"assets": assets}
     except Exception:
         raise _internal_error("Internal Broker catalogue API error")
-
-@app.get("/internal/ohlc/{pid}")
-async def get_internal_ohlc(
-    pid: str,
-    quote: str = Query(default=SUPPORTED_OHLC_QUOTE),
-    days: Optional[int] = Query(default=None, ge=1),
-):
-    normalized_pid = pid.strip()
-    normalized_quote = quote.strip().lower()
-
-    if not normalized_pid:
-        raise HTTPException(status_code=400, detail="Missing asset pid")
-    if normalized_quote != SUPPORTED_OHLC_QUOTE:
-        raise HTTPException(status_code=400, detail="Only EUR OHLC history is supported")
-
-    try:
-        asset = Database.get_asset_by_pid(normalized_pid)
-        if not asset:
-            raise HTTPException(status_code=404, detail="Asset not found")
-
-        Database.mark_asset_ohlc_requested(normalized_pid, normalized_quote)
-        rows = Database.get_asset_ohlc_daily(normalized_pid, normalized_quote, days=days)
-        tracking = Database.get_asset_ohlc_tracking(normalized_pid, normalized_quote)
-
-        if _should_refresh_ohlc(rows, tracking):
-            candles, error = await _fetch_bitpanda_ohlc(normalized_pid, normalized_quote)
-            if error:
-                Database.mark_asset_ohlc_refreshed(normalized_pid, normalized_quote, error=error)
-                if not rows:
-                    raise HTTPException(status_code=502, detail="OHLC history unavailable")
-            else:
-                Database.upsert_asset_ohlc_daily(normalized_pid, normalized_quote, candles)
-                Database.mark_asset_ohlc_refreshed(normalized_pid, normalized_quote)
-                rows = Database.get_asset_ohlc_daily(normalized_pid, normalized_quote, days=days)
-
-        return _format_ohlc_rows(rows)
-    except HTTPException:
-        raise
-    except Exception:
-        raise _internal_error("Internal OHLC API error")
 
 @app.get("/api/settings", response_model=List[AssetSettings], response_model_exclude_none=True)
 async def get_settings():

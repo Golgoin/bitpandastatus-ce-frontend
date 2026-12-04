@@ -28,17 +28,6 @@ stream_handler = logging.StreamHandler()
 stream_handler.setFormatter(logging.Formatter('%(levelname)s: %(message)s'))
 logger.addHandler(stream_handler)
 
-PINNED_OHLC_ASSET_PIDS = [
-    "1f051b7c-5980-6dda-9d3d-cf107d8d4bfb",  # VSN
-    "b86c034b-efe3-11eb-b56f-0691764446a7",  # BTC
-    "b86c113a-efe3-11eb-b56f-0691764446a7",  # ETH
-    "1f0f1320-ec88-67f4-a683-4d0158d3ebe9",  # SXR8
-    "b86c88d4-efe3-11eb-b56f-0691764446a7",  # XAU
-]
-SUPPORTED_OHLC_QUOTE = "eur"
-OHLC_REQUESTS_PER_SECOND = 2
-OHLC_REFRESH_LIMIT = 1000
-OHLC_RECENT_DAYS = 90
 BROKER_ASSETS_PAGE_SIZE = 100
 BROKER_ASSETS_MIN_SNAPSHOT_SIZE = 10000
 BROKER_ASSETS_PAGE_DELAY_SECONDS = 0.12
@@ -102,7 +91,6 @@ class BitpandaFetcher:
         self.MARGIN_URL = "https://api.public.bitpanda.com/v1/margin/leverage-multipliers"
         self.FUSION_PAIRS_URL = "https://api.fusion.bitpanda.com/v1/pairs"
         self.NETWORKS_URL = "https://api.public.bitpanda.com/v1/crypto-networks"
-        self.OHLC_URL_TEMPLATE = "https://api.bitpanda.com/v3/ohlc/{pid}/{quote}/year"
         self.STATUSPAGE_INCIDENTS_URL = STATUSPAGE_INCIDENTS_URL
 
     async def start(self):
@@ -130,7 +118,6 @@ class BitpandaFetcher:
             ("fusion", self.fetch_fusion, config.fetchers.fusion_api, config.intervals.fusion),
             ("broker_assets", self.fetch_broker_assets, config.fetchers.broker_assets, config.intervals.broker_assets),
             ("networks", self.fetch_networks, config.fetchers.networks, config.intervals.networks),
-            ("ohlc_history", self.fetch_ohlc_history, config.fetchers.ohlc_history, config.intervals.ohlc_history),
             (
                 "statuspage_reconciliation",
                 self.fetch_statuspage_incidents,
@@ -408,46 +395,6 @@ class BitpandaFetcher:
         logger.info("fetch_run job=%s status=%s duration_ms=%.2f", job_name, status, duration_ms)
 
     @staticmethod
-    def _decimal_text(value):
-        if value is None:
-            raise ValueError("Missing decimal value")
-
-        decimal_value = Decimal(str(value))
-        if not decimal_value.is_finite() or decimal_value <= 0:
-            raise ValueError(f"Invalid decimal value: {value}")
-
-        return format(decimal_value, "f")
-
-    def _parse_ohlc_candles(self, payload):
-        candles = []
-        entries = payload.get("data") if isinstance(payload, dict) else None
-        if not isinstance(entries, list):
-            return candles
-
-        for entry in entries:
-            attributes = entry.get("attributes") if isinstance(entry, dict) else None
-            time_info = attributes.get("time") if isinstance(attributes, dict) else None
-            if not isinstance(time_info, dict):
-                continue
-
-            try:
-                unix = int(str(time_info.get("unix") or ""))
-                candle_time = datetime.fromtimestamp(unix, tz=timezone.utc)
-                candles.append({
-                    "candle_date": candle_time.date(),
-                    "candle_time": candle_time,
-                    "open": self._decimal_text(attributes.get("open")),
-                    "high": self._decimal_text(attributes.get("high")),
-                    "low": self._decimal_text(attributes.get("low")),
-                    "close": self._decimal_text(attributes.get("close")),
-                    "source": "bitpanda",
-                })
-            except (InvalidOperation, OverflowError, TypeError, ValueError):
-                continue
-
-        return candles
-
-    @staticmethod
     def _parse_statuspage_timestamp(value):
         if not value:
             return None
@@ -625,61 +572,6 @@ class BitpandaFetcher:
 
         Database.update_fetcher_status("statuspage_reconciliation")
         logger.info("statuspage reconciliation repaired %s incident update(s)", repaired)
-
-    async def fetch_ohlc_history(self):
-        if not config.fetchers.ohlc_history:
-            return
-
-        started_at = time.perf_counter()
-        status = "ok"
-        refreshed_count = 0
-        error_count = 0
-        delay_seconds = 1 / OHLC_REQUESTS_PER_SECOND
-
-        try:
-            Database.ensure_pinned_ohlc_assets(PINNED_OHLC_ASSET_PIDS, quote=SUPPORTED_OHLC_QUOTE)
-            tracked_assets = Database.get_tracked_ohlc_assets(
-                quote=SUPPORTED_OHLC_QUOTE,
-                recent_days=OHLC_RECENT_DAYS,
-                limit=OHLC_REFRESH_LIMIT,
-            )
-
-            if not tracked_assets:
-                logger.info("no tracked OHLC assets")
-                Database.update_fetcher_status("ohlc_history")
-                return
-
-            logger.info("refreshing OHLC history for %s tracked assets", len(tracked_assets))
-            for asset in tracked_assets:
-                pid = asset["pid"]
-                quote = asset.get("quote") or SUPPORTED_OHLC_QUOTE
-                url = self.OHLC_URL_TEMPLATE.format(pid=pid, quote=quote)
-
-                try:
-                    payload = await self._request_json("GET", url, "ohlc_history")
-                    candles = self._parse_ohlc_candles(payload or {})
-                    if not candles:
-                        error_count += 1
-                        Database.mark_asset_ohlc_refreshed(pid, quote, error="No usable OHLC candles returned")
-                        logger.warning("OHLC refresh returned no candles for %s", pid)
-                    else:
-                        Database.upsert_asset_ohlc_daily(pid, quote, candles)
-                        Database.mark_asset_ohlc_refreshed(pid, quote)
-                        refreshed_count += 1
-                except Exception as e:
-                    error_count += 1
-                    Database.mark_asset_ohlc_refreshed(pid, quote, error=str(e))
-                    logger.error("OHLC refresh failed for %s: %s", pid, e)
-
-                await asyncio.sleep(delay_seconds)
-
-            Database.update_fetcher_status("ohlc_history")
-            logger.info("OHLC history refresh complete: refreshed=%s errors=%s", refreshed_count, error_count)
-        except Exception as e:
-            status = "error"
-            logger.error(f"Error in fetch_ohlc_history: {e}")
-        finally:
-            self._log_fetch_duration("ohlc_history", started_at, status)
 
     async def fetch_settings(self):
         if not config.fetchers.settings:

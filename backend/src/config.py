@@ -14,7 +14,6 @@ class FetcherConfig(BaseModel):
     fusion_api: bool = False
     broker_assets: bool = False
     networks: bool = False
-    ohlc_history: bool = False
     statuspage_reconciliation: bool = False
 
 class IntervalConfig(BaseModel):
@@ -24,7 +23,6 @@ class IntervalConfig(BaseModel):
     fusion: int = 600
     broker_assets: int = 600
     networks: int = 600
-    ohlc_history: int = 86400
     statuspage_reconciliation: int = 300
 
 class NotificationConfig(BaseModel):
