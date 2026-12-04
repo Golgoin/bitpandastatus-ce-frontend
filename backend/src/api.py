@@ -439,11 +439,13 @@ async def handle_webhook(webhook_token: str, payload: dict, notification_source:
 
         page_id = (payload.get("page") or {}).get("id")
         if page_id != STATUSPAGE_PAGE_ID:
-            logger.warning(f"Webhook rejected due to page id mismatch: {page_id}")
+            logger.warning("Webhook rejected due to page id mismatch")
             raise HTTPException(status_code=400, detail="Invalid page id")
 
         event_key = _build_webhook_event_key(payload)
-        logger.info(f"Received webhook event: {json.dumps(payload)}")
+        event_type = event_key.partition(":")[0]
+        # Statuspage includes a private unsubscribe URL in the payload metadata.
+        logger.info("Received webhook event: type=%s", event_type)
 
         data = payload.copy()
         
@@ -496,7 +498,7 @@ async def handle_webhook(webhook_token: str, payload: dict, notification_source:
             notification_source=source,
             store_update=source != "test",
         ):
-            logger.info("Duplicate webhook ignored: %s", event_key)
+            logger.info("Duplicate webhook ignored: type=%s", event_type)
             return {"status": "duplicate"}
         if source == "test":
             logger.info("Test webhook received; skipping component_updates write.")
