@@ -323,99 +323,103 @@ const normalizeAssetNetworks = (rawNetworks: unknown): AssetNetwork[] => {
     }));
 };
 
-// Simple in-memory cache to support blocking revalidation
-const memoryCache = new Map<string, { data: unknown, expiry: number }>();
+const CACHE_TTL_MS = 60_000;
+const FAILURE_RETRY_DELAY_MS = 10_000;
+const MAX_SNAPSHOT_AGE_MS = 15 * 60_000;
+const CORE_REQUEST_TIMEOUT_MS = 5_000;
+const NEW_ASSETS_TIMEOUT_MS = 2_000;
 
-async function fetchWithCache<T>(key: string, ttlSeconds: number, fetchFn: () => Promise<T>): Promise<T> {
-  const now = Date.now();
-  const cached = memoryCache.get(key);
+type AssetData = { settings: AssetSetting[]; updates: UpdateLog[] };
 
-  if (cached && cached.expiry > now) {
-    return cached.data as T;
+// One normalized snapshot and one shared refresh per server process.
+let snapshot: { data: AssetData; loadedAt: number } | null = null;
+let refreshInFlight: Promise<void> | null = null;
+let retryAfter = 0;
+
+async function fetchJson<T>(url: string | URL, feed: string, timeoutMs: number): Promise<T> {
+  try {
+    const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.json() as T;
+  } catch (error) {
+    throw new Error(`Failed to load ${feed}`, { cause: error });
   }
+}
 
-  const data = await fetchFn();
-  if (data !== null) {
-    memoryCache.set(key, { data, expiry: now + (ttlSeconds * 1000) });
+async function fetchNewAssetIds(): Promise<Set<string>> {
+  const url = process.env.BITPANDA_NEW_ASSETS_URL ?? 'https://api.bitpanda.com/v1/prices/assets/new';
+  try {
+    const result = await fetchJson<RawNewAssetsResponse>(url, 'new assets', NEW_ASSETS_TIMEOUT_MS);
+    if (!Array.isArray(result?.data)) throw new Error('Expected a new-assets list');
+    return new Set(result.data.map(asset => asset.pid));
+  } catch (error) {
+    console.warn('New asset badges unavailable:', error);
+    return new Set();
   }
-  return data;
+}
+
+async function fetchAssetData(): Promise<AssetData> {
+  // Defaults to the public Bitpanda Status Community API.
+  const baseUrl = process.env.STATUS_API_BASE_URL ?? 'https://bitpandastatus.info';
+  const settingsUrl = process.env.STATUS_API_SETTINGS_URL ?? `${baseUrl}/api/settings`;
+  const updatesUrl = new URL(process.env.STATUS_API_UPDATES_URL ?? `${baseUrl}/api/updates`);
+  const limit = Number.parseInt(process.env.STATUS_API_UPDATES_LIMIT ?? '', 10);
+  updatesUrl.searchParams.set('limit', String(Number.isFinite(limit) && limit > 0 ? limit : 1000));
+
+  const [rawSettings, rawUpdates, newPids] = await Promise.all([
+    fetchJson<RawSetting[]>(settingsUrl, 'settings', CORE_REQUEST_TIMEOUT_MS),
+    fetchJson<RawUpdateLog[]>(updatesUrl, 'updates', CORE_REQUEST_TIMEOUT_MS),
+    fetchNewAssetIds(),
+  ]);
+
+  const settings: AssetSetting[] = rawSettings.map(setting => {
+    const stakingInterest = typeof setting.staking_interest === 'number' || typeof setting.staking_interest === 'string'
+      ? Number(setting.staking_interest)
+      : 0;
+
+    return {
+      pid: setting.pid,
+      name: setting.name,
+      symbol: setting.symbol,
+      asset_type_name: setting.asset_type,
+      asset_group_name: setting.asset_group,
+      withdraw_active: setting.withdraw_active ?? false,
+      deposit_active: setting.deposit_active ?? false,
+      buy_active: setting.buy_active ?? false,
+      sell_active: setting.sell_active ?? false,
+      limit_order: setting.limit_order_enabled ?? false,
+      stakeable: Number.isFinite(stakingInterest) ? stakingInterest : 0,
+      fusion: setting.is_fusion_enabled ?? false,
+      maintenance: setting.is_maintenance ?? false,
+      margin: setting.max_leverage ?? 0,
+      networks: normalizeAssetNetworks(setting.networks),
+      isNew: newPids.has(setting.pid),
+    };
+  });
+
+  return { settings, updates: normalizeUpdates(rawUpdates) };
+}
+
+async function refreshAssetData() {
+  try {
+    const data = await fetchAssetData();
+    snapshot = { data, loadedAt: Date.now() };
+    retryAfter = 0;
+  } catch (error) {
+    retryAfter = Date.now() + FAILURE_RETRY_DELAY_MS;
+    console.error('Error fetching asset data:', error);
+  }
 }
 
 export async function getAssetData() {
-  return fetchWithCache('assetData', 60, async () => {
-    // Defaults to the public Bitpanda Status Community API.
-    const statusApiBaseUrl = process.env.STATUS_API_BASE_URL ?? 'https://bitpandastatus.info';
-    const statusApiSettingsUrl = process.env.STATUS_API_SETTINGS_URL
-      ?? `${statusApiBaseUrl}/api/settings`;
-    const statusApiUpdatesBaseUrl = process.env.STATUS_API_UPDATES_URL
-      ?? `${statusApiBaseUrl}/api/updates`;
-    const configuredUpdatesLimit = Number.parseInt(process.env.STATUS_API_UPDATES_LIMIT ?? '', 10);
-    const updatesLimit = Number.isFinite(configuredUpdatesLimit) && configuredUpdatesLimit > 0
-      ? configuredUpdatesLimit
-      : 1000;
-    const statusApiUpdatesUrl = new URL(statusApiUpdatesBaseUrl);
-    statusApiUpdatesUrl.searchParams.set('limit', String(updatesLimit));
-    const bitpandaNewAssetsUrl = process.env.BITPANDA_NEW_ASSETS_URL
-      ?? 'https://api.bitpanda.com/v1/prices/assets/new';
+  const now = Date.now();
+  if ((!snapshot || now - snapshot.loadedAt >= CACHE_TTL_MS) && now >= retryAfter) {
+    refreshInFlight ??= refreshAssetData().finally(() => { refreshInFlight = null; });
+    await refreshInFlight;
+  }
 
-    try {
-      const [settingsRes, updatesRes, newAssetsRes] = await Promise.all([
-        fetch(statusApiSettingsUrl, { cache: 'no-store' }),
-        fetch(statusApiUpdatesUrl, { cache: 'no-store' }),
-        fetch(bitpandaNewAssetsUrl, { cache: 'no-store' })
-      ]);
-
-      if (!settingsRes.ok || !updatesRes.ok || !newAssetsRes.ok) {
-        throw new Error('Failed to fetch asset data from API');
-      }
-
-      const rawSettings: RawSetting[] = await settingsRes.json();
-      const rawUpdates: RawUpdateLog[] = await updatesRes.json();
-      const newAssetsData: RawNewAssetsResponse = await newAssetsRes.json();
-
-      // Map new API fields to frontend interface
-      const settings: AssetSetting[] = rawSettings.map((setting: RawSetting) => {
-        const stakingInterestRaw = typeof setting.staking_interest === 'number'
-          ? setting.staking_interest
-          : typeof setting.staking_interest === 'string'
-            ? Number(setting.staking_interest)
-            : 0;
-
-        const stakingInterest = Number.isFinite(stakingInterestRaw) ? stakingInterestRaw : 0;
-
-        return {
-          pid: setting.pid,
-          name: setting.name,
-          symbol: setting.symbol,
-          asset_type_name: setting.asset_type,
-          asset_group_name: setting.asset_group,
-          withdraw_active: setting.withdraw_active ?? false,
-          deposit_active: setting.deposit_active ?? false,
-          buy_active: setting.buy_active ?? false,
-          sell_active: setting.sell_active ?? false,
-          limit_order: setting.limit_order_enabled ?? false,
-          stakeable: stakingInterest,
-          fusion: setting.is_fusion_enabled ?? false,
-          maintenance: setting.is_maintenance ?? false,
-          margin: setting.max_leverage ?? 0,
-          networks: normalizeAssetNetworks(setting.networks)
-        };
-      });
-
-      // Process "New" tag logic
-      const newPids = new Set((newAssetsData.data || []).map((asset: RawNewAsset) => asset.pid));
-
-      const processedSettings = settings.map(asset => ({
-        ...asset,
-        isNew: newPids.has(asset.pid)
-      }));
-
-      const updates = normalizeUpdates(rawUpdates);
-
-      return { settings: processedSettings, updates };
-    } catch (error) {
-      console.error("Error fetching asset data:", error);
-      return null;
-    }
-  });
+  if (!snapshot) return null;
+  const age = Date.now() - snapshot.loadedAt;
+  if (age >= MAX_SNAPSHOT_AGE_MS) return null;
+  return { ...snapshot.data, isStale: age >= CACHE_TTL_MS };
 }

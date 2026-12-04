@@ -197,7 +197,7 @@ export default async function BitpandaStatusPage(props: {
   const searchParams = await props.searchParams;
   const data = await getAssetData();
 
-  if (data?.settings?.length) {
+  if (data && !data.isStale && data.settings.length) {
     const detailsParam = getSearchParamString(searchParams?.details).trim().toLowerCase();
 
     if (detailsParam) {
@@ -283,6 +283,11 @@ export default async function BitpandaStatusPage(props: {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
+      {data?.isStale && (
+        <p role="status" className="mx-auto max-w-4xl px-4 pt-3 text-center text-sm text-yellow-200">
+          Live data is temporarily unavailable. Showing the last known status.
+        </p>
+      )}
       <Suspense fallback={<div className="max-w-7xl mx-auto p-4 text-white">Loading...</div>}>
         <BitpandaStatusClient
           data={transformed}
