@@ -13,4 +13,6 @@ The dashboard can use the hosted API without a local backend. To run both locall
 
 Each service deploys independently. Set the build context and working directory to the corresponding subdirectory, not the repository root. Never run a second fetcher or notifier against a live database for testing.
 
+If you self-host the backend, [subscribe to official Bitpanda status webhooks](backend/README.md#subscribe-to-official-bitpanda-status-webhooks) to receive incident and component changes as they happen.
+
 [Contributing and checks](CONTRIBUTING.md) · [MIT License](LICENSE)
